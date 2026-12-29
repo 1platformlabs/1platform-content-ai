@@ -5,7 +5,7 @@
  * Polls the remote API every 5 seconds to check if the content generation
  * job has completed. When completed, creates the WordPress post using the
  * returned content. Re-enqueues itself via ['continue' => true] until the
- * remote job finishes or the timeout is reached.
+ * remote job finishes; only after ABANDON_AFTER_SECONDS is it given up on.
  *
  * cURL examples (import to Postman):
  *
@@ -43,6 +43,8 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
     const POLLS_PER_CYCLE = 10;
     const POLL_INTERVAL_SECONDS = 5;
     const MAX_POLL_TIME_SECONDS = 1800;
+    // Only past this age may a job that the API has not finished be given up on.
+    const ABANDON_AFTER_SECONDS = 86400;
 
     private ContaiContentGeneratorService $content_service;
     private ContaiPostGenerationOrchestrator $orchestrator;
@@ -84,20 +86,16 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
         $poll_start_time = $payload['poll_start_time'] ?? time();
         $elapsed = time() - $poll_start_time;
 
-        if ($elapsed > self::MAX_POLL_TIME_SECONDS) {
-            $this->updateKeywordStatus($keyword, ContaiKeyword::STATUS_FAILED);
-            contai_log("Polling timeout for remote job {$remote_job_id} after {$elapsed}s");
-            return [
-                'success' => true,
-                'message' => "Polling timeout after {$elapsed}s for remote job {$remote_job_id}",
-            ];
-        }
+        // The API charges when its job completes, whether or not this site asked.
+        // So an old job is asked one more time before anything is marked failed.
+        $overdue = $elapsed > self::MAX_POLL_TIME_SECONDS;
+        $max_polls = $overdue ? 1 : self::POLLS_PER_CYCLE;
 
-        for ($i = 0; $i < self::POLLS_PER_CYCLE; $i++) {
+        for ($i = 0; $i < $max_polls; $i++) {
             $poll_result = $this->pollRemoteJob($remote_job_id);
 
             if ($poll_result === null) {
-                if ($i < self::POLLS_PER_CYCLE - 1) {
+                if ($i < $max_polls - 1) {
                     sleep(self::POLL_INTERVAL_SECONDS);
                 }
                 continue;
@@ -113,9 +111,18 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
                 return $this->handleFailed($keyword, $poll_result, $remote_job_id, $job_id);
             }
 
-            if ($i < self::POLLS_PER_CYCLE - 1) {
+            if ($i < $max_polls - 1) {
                 sleep(self::POLL_INTERVAL_SECONDS);
             }
+        }
+
+        if ($elapsed > self::ABANDON_AFTER_SECONDS) {
+            $this->updateKeywordStatus($keyword, ContaiKeyword::STATUS_FAILED);
+            contai_log("Polling timeout for remote job {$remote_job_id} after {$elapsed}s");
+            return [
+                'success' => true,
+                'message' => "Polling timeout after {$elapsed}s for remote job {$remote_job_id}",
+            ];
         }
 
         return $this->requeueForNextCycle($job_id, $payload, $poll_start_time);
