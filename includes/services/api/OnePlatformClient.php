@@ -70,8 +70,8 @@ class ContaiOnePlatformClient {
         return $this->request('GET', $url);
     }
 
-    public function post(string $endpoint, array $data = []): ContaiOnePlatformResponse {
-        $url = $this->buildUrl($endpoint);
+    public function post(string $endpoint, array $data = [], array $query_params = []): ContaiOnePlatformResponse {
+        $url = $this->buildUrl($endpoint, $query_params);
         return $this->request('POST', $url, $data);
     }
 
@@ -80,8 +80,8 @@ class ContaiOnePlatformClient {
         return $this->request('PUT', $url, $data);
     }
 
-    public function delete(string $endpoint): ContaiOnePlatformResponse {
-        $url = $this->buildUrl($endpoint);
+    public function delete(string $endpoint, array $query_params = []): ContaiOnePlatformResponse {
+        $url = $this->buildUrl($endpoint, $query_params);
         return $this->request('DELETE', $url);
     }
 

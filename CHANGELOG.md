@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- **Connecting, disconnecting, revoking and syncing AdSense send the site identifier again (#271)**: the four requests were rejected by the platform, so the integration could never be activated.
+
+### Fixed
 - **Saving the publisher list or connecting AdSense no longer erases other networks from ads.txt (#270)**: the plugin only rewrites its own marked block; emptying the list removes that block, not the file.
 
 ### Fixed
