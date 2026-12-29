@@ -162,4 +162,26 @@ class KeywordMatcherTest extends TestCase {
         $this->assertArrayHasKey('text', $matches[0]);
         $this->assertSame(7, $matches[0]['length']);
     }
+
+    /** #268: the offset found on the masked copy is the one in the original. */
+    public function test_offsets_after_an_excluded_tag_point_into_the_original(): void {
+        $matcher = new KeywordMatcher(true, true, 3, ['h2', 'a']);
+        $content = '<h2>Guía</h2><p>Cualquier equipo mejora su posicionamiento en buscadores.</p>';
+
+        $matches = $matcher->findMatches($content, 'posicionamiento');
+
+        $this->assertCount(1, $matches);
+        $this->assertSame(strpos($content, 'posicionamiento'), $matches[0]['offset']);
+    }
+
+    /** #268: excluded elements, attributes and comments are never linkable. */
+    public function test_never_matches_inside_excluded_elements_attributes_or_comments(): void {
+        $matcher = new KeywordMatcher(true, true, 3, ['h2', 'a']);
+        $content = '<h2>Guía de SEO</h2><a href="/x">SEO</a><img alt="SEO"><!-- SEO --><p>Aprende SEO.</p>';
+
+        $matches = $matcher->findMatches($content, 'SEO');
+
+        $this->assertCount(1, $matches);
+        $this->assertSame(strrpos($content, 'SEO'), $matches[0]['offset']);
+    }
 }

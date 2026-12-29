@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Internal links are no longer inserted inside headings, existing links, tag attributes or comments (#268)**: the mask for excluded tags never matched; it now does, keeps the byte length of the content, and a link is skipped if its position no longer holds the keyword.
+
 ### Changed
 - **Provider name exposure (1platform-api#1043): the link-building tool is labelled "Link Building" again**: the Tools card, the Tools sidebar, the section page title and the Logs provider name and filter said "Publisuites". The rule that keeps vendor names out of client-facing UI names it explicitly, so they now say "Link Building" (the Spanish "Link building" depends on a translation of the `1platform-content-ai` textdomain, which the plugin does not ship yet). This **reverts the explicit request of #44** (v2.12.2, "Renamed Link Building to Publisuites"). An unmapped Logs provider now shows "External Service" instead of its raw id, and the internal setup messages say "Marketplace". The data key `publisuites`, the `section=publisuites` admin URL and the class names are unchanged; the "View on marketplace" link still points to the marketplace's own site, and the readme's External Services disclosure still names it. Guarded by `LinkBuildingLabelTest`, which renders the four screens and scans every translatable literal and provider display name for vendor names.
 

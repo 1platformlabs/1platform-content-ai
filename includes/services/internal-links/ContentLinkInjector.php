@@ -67,6 +67,12 @@ class ContaiContentLinkInjector
         $length = $match['length'];
         $matched_text = $match['text'];
 
+        // Never write over text that is not the matched keyword (stale or
+        // overlapping offsets): skipping a link is harmless, losing text is not.
+        if (substr($content, $offset, $length) !== $matched_text) {
+            return $content;
+        }
+
         $link_html = $this->buildLinkHtml($matched_text, $url, $title);
 
         $before = substr($content, 0, $offset);
