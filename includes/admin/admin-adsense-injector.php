@@ -41,6 +41,11 @@ function contai_mark_adsense_scripts_async( $tag, $handle ) {
 add_filter( 'script_loader_tag', 'contai_mark_adsense_scripts_async', 10, 2 );
 
 
+if ( ! defined( 'CONTAI_ADS_TXT_BEGIN' ) ) {
+	define( 'CONTAI_ADS_TXT_BEGIN', '# BEGIN One Platform' );
+	define( 'CONTAI_ADS_TXT_END', '# END One Platform' );
+}
+
 function contai_skip_referral() {
 	$ua = strtolower( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ?? '' ) ) );
 
@@ -108,6 +113,43 @@ function contai_inject_custom_head() {
 	}
 }
 
+/**
+ * Remember every publisher this plugin has managed, so the lines it wrote to
+ * ads.txt before it marked them can still be told apart from the owner's.
+ */
+function contai_remember_adsense_publishers( $old_value ) {
+	$known = get_option( 'contai_adsense_managed_publishers', array() );
+	$old   = contai_parse_adsense_publishers( (string) $old_value );
+	update_option( 'contai_adsense_managed_publishers', array_values( array_unique( array_merge( (array) $known, $old ) ) ), false );
+}
+
+function contai_parse_adsense_publishers( string $value ): array {
+	return array_values( array_filter( array_map( 'trim', explode( "\n", $value ) ) ) );
+}
+
+function contai_adsense_ads_txt_line( string $publisher ): string {
+	return "google.com, {$publisher}, DIRECT, f08c47fec0942fa0";
+}
+
+/**
+ * The lines of ads.txt that are not this plugin's: everything outside its
+ * marked block. A file written before the block existed has no markers, so
+ * there the plugin's own exact lines for publishers it managed are dropped.
+ */
+function contai_foreign_ads_txt_lines( string $content, array $managed ): array {
+	$lines = '' === $content ? array() : preg_split( '/\r\n|\r|\n/', rtrim( $content, "\r\n" ) );
+	$begin = array_search( CONTAI_ADS_TXT_BEGIN, $lines, true );
+	$end   = array_search( CONTAI_ADS_TXT_END, $lines, true );
+
+	if ( false !== $begin && false !== $end && $end > $begin ) {
+		array_splice( $lines, $begin, $end - $begin + 1 );
+		return $lines;
+	}
+
+	$own = array_map( 'contai_adsense_ads_txt_line', $managed );
+	return array_values( array_diff( $lines, $own ) );
+}
+
 function contai_generate_adsense_ads() {
 	global $wp_filesystem;
 
@@ -116,27 +158,52 @@ function contai_generate_adsense_ads() {
 	}
 	WP_Filesystem();
 
-	$publishers = array_filter( array_map( 'trim', explode( "\n", get_option( 'contai_adsense_publishers', '' ) ) ) );
-	$ads_txt_path = ABSPATH . 'ads.txt';
+	if ( ! $wp_filesystem ) {
+		return;
+	}
 
-	if ( empty( $publishers ) ) {
-		if ( $wp_filesystem && $wp_filesystem->exists( $ads_txt_path ) ) {
+	$publishers = preg_grep(
+		'/^pub\-\d+$/',
+		contai_parse_adsense_publishers( (string) get_option( 'contai_adsense_publishers', '' ) )
+	);
+
+	$ads_txt_path = ABSPATH . 'ads.txt';
+	$content      = '';
+	if ( $wp_filesystem->exists( $ads_txt_path ) ) {
+		$content = $wp_filesystem->get_contents( $ads_txt_path );
+		// Unreadable: overwriting it would destroy lines nobody has seen.
+		if ( false === $content ) {
+			return;
+		}
+	}
+
+	$managed = array_merge( (array) get_option( 'contai_adsense_managed_publishers', array() ), $publishers );
+	$lines   = contai_foreign_ads_txt_lines( $content, $managed );
+
+	if ( ! empty( $publishers ) ) {
+		$lines = array_merge(
+			$lines,
+			array( CONTAI_ADS_TXT_BEGIN ),
+			array_map( 'contai_adsense_ads_txt_line', array_values( $publishers ) ),
+			array( CONTAI_ADS_TXT_END )
+		);
+	}
+
+	$updated = implode( "\n", $lines );
+
+	if ( '' === trim( $updated ) ) {
+		// Nothing of anyone's is left.
+		if ( '' !== trim( $content ) ) {
 			$wp_filesystem->delete( $ads_txt_path );
 		}
 		return;
 	}
 
-	$ads_lines = array();
-	foreach ( $publishers as $pub ) {
-		if ( preg_match( '/^pub\-(\d+)$/', $pub, $m ) ) {
-			$ads_lines[] = "google.com, pub-{$m[1]}, DIRECT, f08c47fec0942fa0";
-		}
-	}
-
-	if ( ! empty( $ads_lines ) && $wp_filesystem ) {
-		$wp_filesystem->put_contents( $ads_txt_path, implode( "\n", $ads_lines ), FS_CHMOD_FILE );
+	if ( $updated !== rtrim( $content, "\r\n" ) ) {
+		$wp_filesystem->put_contents( $ads_txt_path, $updated . "\n", FS_CHMOD_FILE );
 	}
 }
 
+add_action( 'update_option_contai_adsense_publishers', 'contai_remember_adsense_publishers' );
 add_action( 'wp_head', 'contai_inject_adsense_snippets', 5 );
 add_action( 'wp_head', 'contai_inject_custom_head', 20 );

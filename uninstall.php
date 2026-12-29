@@ -50,6 +50,7 @@ $content_ai_options = array(
 	'contai_legal_activity',
 	// Legacy ads and cookie settings.
 	'contai_adsense_publishers',
+	'contai_adsense_managed_publishers',
 	'contai_custom_head',
 	'contai_cookie_notice_enabled',
 	'contai_cookie_notice_text',

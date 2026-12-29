@@ -236,7 +236,7 @@ class ContaiAdsManagerPanel {
 					<span class="dashicons dashicons-admin-site-alt3"></span>
 					<div>
 						<strong><?php esc_html_e( 'Automatic ads.txt', '1platform-content-ai' ); ?></strong>
-						<p><?php esc_html_e( 'Your ads.txt file will be automatically generated in the root directory of your WordPress installation when you save.', '1platform-content-ai' ); ?></p>
+						<p><?php esc_html_e( 'When you save, your publisher lines are added to ads.txt in the root directory of your WordPress installation. Lines from other ad networks are kept.', '1platform-content-ai' ); ?></p>
 					</div>
 				</div>
 
