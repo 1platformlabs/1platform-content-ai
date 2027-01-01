@@ -33,8 +33,13 @@
             <directory>includes/admin/logs</directory>
             <directory>includes/admin/init-configuration</directory>
             <directory>includes/admin/ai-site-generator</directory>
-            <directory>includes/database/migrations</directory>
-            <file>includes/admin/admin-adsense-injector.php</file>
+            <file>includes/database/migrations/AddHoldFieldsToJobsTable.php</file>
+            <file>includes/database/migrations/BackfillAnalyticsMeta.php</file>
+            <file>includes/database/migrations/CreateAPILogsTable.php</file>
+            <file>includes/database/migrations/CreateInternalLinksTable.php</file>
+            <file>includes/database/migrations/CreateJobsTable.php</file>
+            <file>includes/database/migrations/CreateKeywordsTable.php</file>
+            <file>includes/database/migrations/UpdateKeywordsTableStatus.php</file>
             <file>includes/admin/admin-ai-site-generator.php</file>
             <file>includes/admin/admin-apps.php</file>
             <file>includes/admin/admin-billing.php</file>

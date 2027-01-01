@@ -86,6 +86,26 @@ class OnePlatformClientErrorResponseTest extends TestCase
         $this->assertSame('cURL error 28: Operation timed out', $platform_response->getMessage());
     }
 
+    public function test_a_rejected_request_reports_the_problems_the_api_lists(): void
+    {
+        $json = ['detail' => [
+            ['loc' => ['query', 'website_id'], 'msg' => 'Field required'],
+            ['loc' => ['body', 'lang'], 'msg' => 'Input should be es or en'],
+        ]];
+
+        $response = $this->invokeCreateErrorResponse($json, new ContaiHTTPResponse(422, json_encode($json), [], null));
+
+        $this->assertSame('Field required; Input should be es or en', $response->getMessage());
+    }
+
+    public function test_a_detail_in_text_is_shown_and_an_unreadable_one_falls_back(): void
+    {
+        $http_response = new ContaiHTTPResponse(404, '{}', [], null);
+
+        $this->assertSame('Not found', $this->invokeCreateErrorResponse(['detail' => 'Not found'], $http_response)->getMessage());
+        $this->assertStringContainsString('HTTP 404', $this->invokeCreateErrorResponse(['detail' => [1]], $http_response)->getMessage());
+    }
+
     private function invokeCreateErrorResponse(?array $json, ContaiHTTPResponse $http_response): ContaiOnePlatformResponse
     {
         $method = (new ReflectionClass(ContaiOnePlatformClient::class))->getMethod('createErrorResponse');

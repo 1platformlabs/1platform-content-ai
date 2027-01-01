@@ -122,7 +122,7 @@ class ContaiAdSenseRestController {
 			return new \WP_REST_Response( array( 'success' => false, 'message' => $website_id->get_error_message() ), 400 );
 		}
 
-		$api    = ContaiOnePlatformClient::create();
+		$api    = $this->api_client();
 		$result = $api->post( '/adsense/connect', array(), array( 'website_id' => $website_id ) );
 
 		if ( ! $result->isSuccess() ) {
@@ -146,7 +146,7 @@ class ContaiAdSenseRestController {
 			return new \WP_REST_Response( array( 'success' => false, 'message' => $website_id->get_error_message() ), 400 );
 		}
 
-		$api    = ContaiOnePlatformClient::create();
+		$api    = $this->api_client();
 		$result = $api->delete( '/adsense/disconnect', array( 'website_id' => $website_id ) );
 
 		if ( $result->isSuccess() ) {
@@ -162,7 +162,7 @@ class ContaiAdSenseRestController {
 			return new \WP_REST_Response( array( 'success' => false, 'message' => $website_id->get_error_message() ), 400 );
 		}
 
-		$api    = ContaiOnePlatformClient::create();
+		$api    = $this->api_client();
 		$result = $api->post( '/adsense/oauth/revoke', array(), array( 'website_id' => $website_id ) );
 
 		if ( $result->isSuccess() ) {
@@ -220,7 +220,7 @@ class ContaiAdSenseRestController {
 			return new \WP_REST_Response( array( 'success' => false, 'message' => $website_id->get_error_message() ), 400 );
 		}
 
-		$api    = ContaiOnePlatformClient::create();
+		$api    = $this->api_client();
 		$result = $api->post( '/adsense/sites/sync', array(), array( 'website_id' => $website_id ) );
 
 		return $this->apiResponse( $result );
@@ -264,6 +264,10 @@ class ContaiAdSenseRestController {
 
 	// ── Private Helpers ──
 
+	protected function api_client(): ContaiOnePlatformClient {
+		return ContaiOnePlatformClient::create();
+	}
+
 	private function apiResponse( ContaiOnePlatformResponse $result ): \WP_REST_Response {
 		if ( ! $result->isSuccess() ) {
 			return new \WP_REST_Response( array( 'success' => false, 'message' => $result->getMessage() ), 502 );
@@ -271,7 +275,7 @@ class ContaiAdSenseRestController {
 		return new \WP_REST_Response( array( 'success' => true, 'data' => $result->getData() ), 200 );
 	}
 
-	private function get_website_id() {
+	protected function get_website_id() {
 		$provider   = new ContaiWebsiteProvider();
 		$website_id = $provider->getWebsiteId();
 		if ( empty( $website_id ) ) {

@@ -22,6 +22,11 @@ if (!defined('ABSPATH')) {
  */
 class ContaiKeywordMatcher {
     /**
+     * Single-byte filler for masked regions.
+     */
+    private const MASK_BYTE = "\x01";
+
+    /**
      * @var bool Use case-insensitive matching
      */
     private $case_insensitive;
@@ -115,22 +120,31 @@ class ContaiKeywordMatcher {
     }
 
     /**
-     * Mask excluded HTML tags to prevent matching within them
+     * Mask the regions where a link must never be inserted: comments, excluded
+     * elements and the markup of every other tag (attributes included).
+     *
+     * The mask keeps the BYTE length of the content, because the offsets found on
+     * the masked copy are used to insert into the original one.
      *
      * @param string $content
      * @return string
      */
     private function maskExcludedTags(string $content): string {
-        if (empty($this->excluded_tags)) {
-            return $content;
+        $patterns = ['/<!--.*?-->/s'];
+
+        if (!empty($this->excluded_tags)) {
+            $tags_pattern = implode('|', array_map('preg_quote', $this->excluded_tags));
+            $patterns[] = "/<({$tags_pattern})\b[^>]*>.*?<\/\\1>/is";
         }
 
-        $tags_pattern = implode('|', array_map('preg_quote', $this->excluded_tags));
-        $pattern = "/<({$tags_pattern})\b[^>]*>.*?<\/\1>/is";
+        $patterns[] = '/<[^>]*>/';
 
-        return preg_replace_callback($pattern, function($matches) {
-            return str_repeat('█', strlen($matches[0]));
+        $masked = preg_replace_callback($patterns, function($matches) {
+            return str_repeat(self::MASK_BYTE, strlen($matches[0]));
         }, $content);
+
+        // A regex failure must never turn into "everything is linkable".
+        return $masked ?? str_repeat(self::MASK_BYTE, strlen($content));
     }
 
     /**
@@ -145,7 +159,7 @@ class ContaiKeywordMatcher {
             return false;
         }
 
-        return $masked_content[$offset] === '█';
+        return $masked_content[$offset] === self::MASK_BYTE;
     }
 
     /**

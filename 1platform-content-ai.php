@@ -103,6 +103,7 @@ require_once plugin_dir_path(__FILE__) . 'includes/database/migrations/UpdateKey
 require_once plugin_dir_path(__FILE__) . 'includes/database/migrations/CreateInternalLinksTable.php';
 require_once plugin_dir_path(__FILE__) . 'includes/database/migrations/BackfillAnalyticsMeta.php';
 require_once plugin_dir_path(__FILE__) . 'includes/database/migrations/AddHoldFieldsToJobsTable.php';
+require_once plugin_dir_path(__FILE__) . 'includes/database/migrations/AddFailedStatusToKeywordsTable.php';
 
 /**
  * Build the migration runner with all registered migrations.
@@ -120,6 +121,7 @@ function contai_build_migration_runner(): ContaiMigrationRunner {
     $runner->register(5, new ContaiCreateInternalLinksTable());
     $runner->register(6, new ContaiBackfillAnalyticsMeta());
     $runner->register(7, new ContaiAddHoldFieldsToJobsTable());
+    $runner->register(8, new ContaiAddFailedStatusToKeywordsTable());
 
     return $runner;
 }

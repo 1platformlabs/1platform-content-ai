@@ -5,7 +5,7 @@
  * Polls the remote API every 5 seconds to check if the content generation
  * job has completed. When completed, creates the WordPress post using the
  * returned content. Re-enqueues itself via ['continue' => true] until the
- * remote job finishes or the timeout is reached.
+ * remote job finishes; only after ABANDON_AFTER_SECONDS is it given up on.
  *
  * cURL examples (import to Postman):
  *
@@ -43,6 +43,10 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
     const POLLS_PER_CYCLE = 10;
     const POLL_INTERVAL_SECONDS = 5;
     const MAX_POLL_TIME_SECONDS = 1800;
+    // Only past this age may a job that the API has not finished be given up on.
+    const ABANDON_AFTER_SECONDS = 86400;
+    // Below the default (0), so new work goes first.
+    const OVERDUE_PRIORITY = -1;
 
     private ContaiContentGeneratorService $content_service;
     private ContaiPostGenerationOrchestrator $orchestrator;
@@ -84,7 +88,18 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
         $poll_start_time = $payload['poll_start_time'] ?? time();
         $elapsed = time() - $poll_start_time;
 
-        if ($elapsed > self::MAX_POLL_TIME_SECONDS) {
+        // The API charges when its job completes, whether or not this site asked.
+        // So an old job is asked one more time before anything is marked failed.
+        $overdue = $elapsed > self::MAX_POLL_TIME_SECONDS;
+        $poll_result = $this->pollUntilSettled($remote_job_id, $overdue ? 1 : self::POLLS_PER_CYCLE);
+
+        if ($poll_result !== null) {
+            return $poll_result['status'] === 'completed'
+                ? $this->handleCompleted($keyword, $payload, $poll_result, $job_id)
+                : $this->handleFailed($keyword, $poll_result, $remote_job_id, $job_id);
+        }
+
+        if ($elapsed > self::ABANDON_AFTER_SECONDS) {
             $this->updateKeywordStatus($keyword, ContaiKeyword::STATUS_FAILED);
             contai_log("Polling timeout for remote job {$remote_job_id} after {$elapsed}s");
             return [
@@ -93,37 +108,30 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
             ];
         }
 
-        for ($i = 0; $i < self::POLLS_PER_CYCLE; $i++) {
-            $poll_result = $this->pollRemoteJob($remote_job_id);
-
-            if ($poll_result === null) {
-                if ($i < self::POLLS_PER_CYCLE - 1) {
-                    sleep(self::POLL_INTERVAL_SECONDS);
-                }
-                continue;
-            }
-
-            $status = $poll_result['status'] ?? 'unknown';
-
-            if ($status === 'completed') {
-                return $this->handleCompleted($keyword, $payload, $poll_result, $job_id);
-            }
-
-            if ($status === 'failed') {
-                return $this->handleFailed($keyword, $poll_result, $remote_job_id, $job_id);
-            }
-
-            if ($i < self::POLLS_PER_CYCLE - 1) {
-                sleep(self::POLL_INTERVAL_SECONDS);
-            }
-        }
-
-        return $this->requeueForNextCycle($job_id, $payload, $poll_start_time);
+        return $this->requeueForNextCycle($job_id, $payload, $poll_start_time, $overdue);
     }
 
     public function getType()
     {
         return self::TYPE;
+    }
+
+    /** The remote job's final answer, or null while it is still running or cannot be read. */
+    private function pollUntilSettled(string $remote_job_id, int $max_polls): ?array
+    {
+        for ($i = 0; $i < $max_polls; $i++) {
+            if ($i > 0) {
+                sleep(self::POLL_INTERVAL_SECONDS);
+            }
+
+            $poll_result = $this->pollRemoteJob($remote_job_id);
+
+            if (in_array($poll_result['status'] ?? null, ['completed', 'failed'], true)) {
+                return $poll_result;
+            }
+        }
+
+        return null;
     }
 
     private function pollRemoteJob(string $remote_job_id): ?array
@@ -221,7 +229,7 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
         ];
     }
 
-    private function requeueForNextCycle(?int $job_id, array $payload, int $poll_start_time): array
+    private function requeueForNextCycle(?int $job_id, array $payload, int $poll_start_time, bool $overdue): array
     {
         if (!$job_id) {
             throw new RuntimeException('Cannot re-queue polling job: job_id missing from payload');
@@ -237,6 +245,11 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
 
         $job->setPayload($payload);
         $job->setStatus(ContaiJobStatus::PENDING);
+        if ($overdue) {
+            // The queue takes the oldest jobs first: a few that never answer would
+            // keep every new article waiting until they are given up on.
+            $job->setPriority(self::OVERDUE_PRIORITY);
+        }
         $job->setProcessedAt(current_time('mysql'));
         $this->job_repository->update($job);
 

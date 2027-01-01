@@ -189,4 +189,17 @@ class ContentLinkInjectorTest extends TestCase {
         $this->assertStringContainsString('<a href="https://example.com/seo">SEO</a>', $result);
         $this->assertStringContainsString('<a href="https://example.com/wp">WordPress</a>', $result);
     }
+
+    /** #268: an offset that does not point at the keyword never overwrites text. */
+    public function test_inject_links_skips_a_misaligned_offset(): void {
+        WP_Mock::userFunction('esc_url')->andReturnArg(0);
+        $content = '<p>Texto que el cliente escribió y no se puede perder.</p>';
+
+        $result = $this->injector->injectLinks($content, [[
+            'match' => ['offset' => 30, 'length' => 15, 'text' => 'posicionamiento'],
+            'url' => 'https://example.com/seo',
+        ]]);
+
+        $this->assertSame($content, $result);
+    }
 }
