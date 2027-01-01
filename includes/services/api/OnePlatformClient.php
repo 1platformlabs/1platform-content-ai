@@ -296,7 +296,7 @@ class ContaiOnePlatformClient {
             ? sprintf('%s (HTTP %d)', self::ERROR_REQUEST_FAILED, $status_code)
             : self::ERROR_REQUEST_FAILED;
 
-        $error_message = $json['msg'] ?? $json['detail'] ?? $http_response->getError() ?? $fallback_message;
+        $error_message = $json['msg'] ?? $this->detailMessage($json['detail'] ?? null) ?? $http_response->getError() ?? $fallback_message;
 
         return new ContaiOnePlatformResponse(
             false,
@@ -306,6 +306,19 @@ class ContaiOnePlatformClient {
             $trace_id,
             $headers
         );
+    }
+
+    /**
+     * The API explains a rejected request (422) with a list of problems, not a text.
+     *
+     * @param mixed $detail
+     */
+    private function detailMessage($detail): ?string {
+        if (is_array($detail)) {
+            $detail = implode('; ', array_filter(array_column($detail, 'msg'), 'is_string'));
+        }
+
+        return is_string($detail) && $detail !== '' ? $detail : null;
     }
 
     private function isLogEndpoint(string $url): bool {
