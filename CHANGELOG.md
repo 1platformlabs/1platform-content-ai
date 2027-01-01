@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Saving the publisher list or connecting AdSense no longer erases other networks from ads.txt (#270)**: the plugin only rewrites its own marked block; emptying the list removes that block, not the file.
 
 ### Fixed
-- **A paid article is no longer marked failed without asking the platform (#267)**: after 30 minutes the plugin asks one more time and imports the article if it is ready; a job still running is kept, and only after 24 hours is it given up on.
+- **A paid article is no longer marked failed without asking the platform (#267)**: after 30 minutes the plugin asks one more time and imports the article if it is ready; a job still running is kept, and only after 24 hours is it given up on. Meanwhile it goes behind new articles in the queue.
 - **Internal links are no longer inserted inside headings, existing links, tag attributes or comments (#268)**: the mask for excluded tags never matched; it now does, keeps the byte length of the content, and a link is skipped if its position no longer holds the keyword.
 
 ### Changed

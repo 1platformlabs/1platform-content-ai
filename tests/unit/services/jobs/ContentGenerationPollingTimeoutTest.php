@@ -16,6 +16,8 @@ require_once __DIR__ . '/../../../../includes/services/jobs/ContentGenerationPol
 /** #267: an old job is never marked failed without asking the API first. */
 class ContentGenerationPollingTimeoutTest extends TestCase {
 
+    private \ContaiJob $queued;
+
     public function setUp(): void {
         parent::setUp();
         WP_Mock::setUp();
@@ -47,7 +49,8 @@ class ContentGenerationPollingTimeoutTest extends TestCase {
         }
 
         $jobs = Mockery::mock(\ContaiJobRepository::class);
-        $jobs->shouldReceive('findById')->andReturn(\ContaiJob::create('content_generation_polling', [], 0));
+        $this->queued = \ContaiJob::create('content_generation_polling', [], 0);
+        $jobs->shouldReceive('findById')->andReturn($this->queued);
         $jobs->shouldReceive('update');
         $property = $reflection->getProperty('job_repository');
         $property->setAccessible(true);
@@ -77,6 +80,14 @@ class ContentGenerationPollingTimeoutTest extends TestCase {
         $job = $this->job(['success' => false, 'message' => 'down'], $keyword, null);
 
         $this->assertSame(['continue' => true], $job->handle($this->payload(3600)));
+    }
+
+    public function test_an_overdue_job_yields_its_place_to_new_articles(): void {
+        $job = $this->job(['success' => false, 'message' => 'Job not found'], $this->keyword(), null);
+
+        $job->handle($this->payload(3600));
+
+        $this->assertLessThan(0, $this->queued->getPriority());
     }
 
     public function test_an_overdue_job_the_api_reports_as_failed_is_failed_with_its_refund(): void {

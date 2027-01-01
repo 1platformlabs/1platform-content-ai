@@ -45,6 +45,8 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
     const MAX_POLL_TIME_SECONDS = 1800;
     // Only past this age may a job that the API has not finished be given up on.
     const ABANDON_AFTER_SECONDS = 86400;
+    // Below the default (0), so new work goes first.
+    const OVERDUE_PRIORITY = -1;
 
     private ContaiContentGeneratorService $content_service;
     private ContaiPostGenerationOrchestrator $orchestrator;
@@ -125,7 +127,7 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
             ];
         }
 
-        return $this->requeueForNextCycle($job_id, $payload, $poll_start_time);
+        return $this->requeueForNextCycle($job_id, $payload, $poll_start_time, $overdue);
     }
 
     public function getType()
@@ -228,7 +230,7 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
         ];
     }
 
-    private function requeueForNextCycle(?int $job_id, array $payload, int $poll_start_time): array
+    private function requeueForNextCycle(?int $job_id, array $payload, int $poll_start_time, bool $overdue): array
     {
         if (!$job_id) {
             throw new RuntimeException('Cannot re-queue polling job: job_id missing from payload');
@@ -244,6 +246,11 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
 
         $job->setPayload($payload);
         $job->setStatus(ContaiJobStatus::PENDING);
+        if ($overdue) {
+            // The queue takes the oldest jobs first: a few that never answer would
+            // keep every new article waiting until they are given up on.
+            $job->setPriority(self::OVERDUE_PRIORITY);
+        }
         $job->setProcessedAt(current_time('mysql'));
         $this->job_repository->update($job);
 
