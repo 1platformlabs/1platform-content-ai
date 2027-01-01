@@ -91,31 +91,12 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
         // The API charges when its job completes, whether or not this site asked.
         // So an old job is asked one more time before anything is marked failed.
         $overdue = $elapsed > self::MAX_POLL_TIME_SECONDS;
-        $max_polls = $overdue ? 1 : self::POLLS_PER_CYCLE;
+        $poll_result = $this->pollUntilSettled($remote_job_id, $overdue ? 1 : self::POLLS_PER_CYCLE);
 
-        for ($i = 0; $i < $max_polls; $i++) {
-            $poll_result = $this->pollRemoteJob($remote_job_id);
-
-            if ($poll_result === null) {
-                if ($i < $max_polls - 1) {
-                    sleep(self::POLL_INTERVAL_SECONDS);
-                }
-                continue;
-            }
-
-            $status = $poll_result['status'] ?? 'unknown';
-
-            if ($status === 'completed') {
-                return $this->handleCompleted($keyword, $payload, $poll_result, $job_id);
-            }
-
-            if ($status === 'failed') {
-                return $this->handleFailed($keyword, $poll_result, $remote_job_id, $job_id);
-            }
-
-            if ($i < $max_polls - 1) {
-                sleep(self::POLL_INTERVAL_SECONDS);
-            }
+        if ($poll_result !== null) {
+            return $poll_result['status'] === 'completed'
+                ? $this->handleCompleted($keyword, $payload, $poll_result, $job_id)
+                : $this->handleFailed($keyword, $poll_result, $remote_job_id, $job_id);
         }
 
         if ($elapsed > self::ABANDON_AFTER_SECONDS) {
@@ -133,6 +114,24 @@ class ContaiContentGenerationPollingJob implements ContaiJobInterface
     public function getType()
     {
         return self::TYPE;
+    }
+
+    /** The remote job's final answer, or null while it is still running or cannot be read. */
+    private function pollUntilSettled(string $remote_job_id, int $max_polls): ?array
+    {
+        for ($i = 0; $i < $max_polls; $i++) {
+            if ($i > 0) {
+                sleep(self::POLL_INTERVAL_SECONDS);
+            }
+
+            $poll_result = $this->pollRemoteJob($remote_job_id);
+
+            if (in_array($poll_result['status'] ?? null, ['completed', 'failed'], true)) {
+                return $poll_result;
+            }
+        }
+
+        return null;
     }
 
     private function pollRemoteJob(string $remote_job_id): ?array
